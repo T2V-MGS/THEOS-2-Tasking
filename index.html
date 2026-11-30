@@ -849,6 +849,8 @@ function vInverse(lat1,lon1,lat2,lon2){
  return{s:b*A*(sg-d),az1:mod360(Math.atan2(c2*sl,c1*s2-s1*c2*cl)/R),az2:mod360(Math.atan2(c1*sl,-s1*c2+c1*s2*cl)/R)};
 }
 const dist=(p,q)=>vInverse(p.lat,p.lon,q.lat,q.lon).s;
+/* จุดกึ่งกลางแนวถ่าย (กึ่งกลางตามเส้น geodesic จากจุดเริ่มไปจุดท้าย) */
+const center=s=>{const m=vDirect(s.lat,s.lon,s.az,s.len*500);return{lat:m.lat,lon:m.lon}};
 /* azimuth อัตโนมัติ (sun-synchronous) */
 function autoAz(lat,desc,incl){
  const v=7560,w=465.1*Math.cos(lat*R),s=Math.cos(incl*R)/Math.cos(lat*R);
@@ -873,15 +875,17 @@ function outline(lat,lon,az,lenKm,n){ /* ขอบโค้งตาม geodesic
 const esc=s=>String(s).replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));
 const pos=p=>`<ns1:pos srsDimension="2">${(p.lat*R).toFixed(14)} ${(p.lon*R).toFixed(14)}</ns1:pos>`;
 const ring=pts=>`<polygon><geometry><ns1:exterior><ns1:LinearRing>${pts.map(pos).join("")}</ns1:LinearRing></ns1:exterior></geometry></polygon>`;
+const ctrXML=s=>{const c=center(s);return`<stripCenter><latitudeDeg>${c.lat.toFixed(7)}</latitudeDeg><longitudeDeg>${c.lon.toFixed(7)}</longitudeDeg></stripCenter><stripLengthKm>${s.len.toFixed(3)}</stripLengthKm>`};
 function toXML(s){const g=geom(s.lat,s.lon,s.az,s.len);
- return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<ns4:ImageRequestStatus xmlns:ns1="http://www.opengis.net/gml" xmlns:ns2="http://www.w3.org/1999/xlink" xmlns:ns4="http://ads/ADSEO">\n<schemeHeader><schemeName>ImageRequestStatus.xsd</schemeName><schemeVersion>1.0</schemeVersion></schemeHeader><requestIdentifier>${esc(s.id)}</requestIdentifier><progrName>ProgR-${esc(s.id)}</progrName><progrStatus>ACTIVATED</progrStatus>\n<areaOfInterest>${ring(g.outer)}</areaOfInterest>\n<programmingItem><areaOfInterest>${ring(g.inner)}</areaOfInterest><status>ACTIVATED</status><acquisitionsList/></programmingItem>\n</ns4:ImageRequestStatus>\n`}
+ return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<ns4:ImageRequestStatus xmlns:ns1="http://www.opengis.net/gml" xmlns:ns2="http://www.w3.org/1999/xlink" xmlns:ns4="http://ads/ADSEO">\n<schemeHeader><schemeName>ImageRequestStatus.xsd</schemeName><schemeVersion>1.0</schemeVersion></schemeHeader><requestIdentifier>${esc(s.id)}</requestIdentifier><progrName>ProgR-${esc(s.id)}</progrName><progrStatus>ACTIVATED</progrStatus>\n<areaOfInterest>${ring(g.outer)}</areaOfInterest>\n<programmingItem><areaOfInterest>${ring(g.inner)}</areaOfInterest>${ctrXML(s)}<status>ACTIVATED</status><acquisitionsList/></programmingItem>\n</ns4:ImageRequestStatus>\n`}
 const closed=s=>{const o=outline(s.lat,s.lon,s.az,s.len);return o.concat([o[0]])};
-const props=s=>({id:s.id,azimuth_deg:+s.az.toFixed(4),length_km:+s.len.toFixed(3),width_km:STRIP_WIDTH_KM});
-const toGeoJSON=l=>JSON.stringify({type:"FeatureCollection",features:l.map(s=>({type:"Feature",properties:props(s),geometry:{type:"Polygon",coordinates:[closed(s).map(p=>[+p.lon.toFixed(7),+p.lat.toFixed(7)])]}}))},null,1);
-const toKML=l=>`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${l.map(s=>`<Placemark><name>${esc(s.id)}</name><description>az ${s.az.toFixed(3)} / ${s.len.toFixed(3)} km x ${STRIP_WIDTH_KM} km</description><Polygon><outerBoundaryIs><LinearRing><coordinates>${closed(s).map(p=>p.lon.toFixed(7)+","+p.lat.toFixed(7)+",0").join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join("")}</Document></kml>\n`;
-const toWKT=l=>l.map(s=>`POLYGON((${closed(s).map(p=>p.lon.toFixed(7)+" "+p.lat.toFixed(7)).join(", ")}))`).join("\n");
+const props=s=>{const c=center(s);return{id:s.id,type:"strip",azimuth_deg:+s.az.toFixed(4),length_km:+s.len.toFixed(3),width_km:STRIP_WIDTH_KM,center_lat:+c.lat.toFixed(7),center_lon:+c.lon.toFixed(7)}};
+const ctrFeat=s=>{const c=center(s);return{type:"Feature",properties:{id:s.id,type:"strip_center",length_km:+s.len.toFixed(3),center_lat:+c.lat.toFixed(7),center_lon:+c.lon.toFixed(7)},geometry:{type:"Point",coordinates:[+c.lon.toFixed(7),+c.lat.toFixed(7)]}}};
+const toGeoJSON=l=>JSON.stringify({type:"FeatureCollection",features:l.flatMap(s=>[{type:"Feature",properties:props(s),geometry:{type:"Polygon",coordinates:[closed(s).map(p=>[+p.lon.toFixed(7),+p.lat.toFixed(7)])]}},ctrFeat(s)])},null,1);
+const toKML=l=>`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${l.map(s=>`<Placemark><name>${esc(s.id)}</name><description>az ${s.az.toFixed(3)} / ${s.len.toFixed(3)} km x ${STRIP_WIDTH_KM} km / center ${center(s).lat.toFixed(6)}, ${center(s).lon.toFixed(6)}</description><Polygon><outerBoundaryIs><LinearRing><coordinates>${closed(s).map(p=>p.lon.toFixed(7)+","+p.lat.toFixed(7)+",0").join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark><Placemark><name>${esc(s.id)}_center</name><description>center / length ${s.len.toFixed(3)} km</description><Point><coordinates>${center(s).lon.toFixed(7)},${center(s).lat.toFixed(7)},0</coordinates></Point></Placemark>`).join("")}</Document></kml>\n`;
+const toWKT=l=>l.map(s=>`POLYGON((${closed(s).map(p=>p.lon.toFixed(7)+" "+p.lat.toFixed(7)).join(", ")}))\nPOINT(${center(s).lon.toFixed(7)} ${center(s).lat.toFixed(7)})`).join("\n");
 /* ---------- API / node ---------- */
-const API={STRIP_WIDTH_KM,vDirect,vInverse,autoAz,geom,outline,toXML,toGeoJSON,toKML,toWKT,normLon};
+const API={STRIP_WIDTH_KM,vDirect,vInverse,autoAz,center,geom,outline,toXML,toGeoJSON,toKML,toWKT,normLon};
 G.StripAOI=API;if(typeof module!=="undefined")module.exports=API;
 if(typeof document==="undefined"||typeof L==="undefined"||typeof map==="undefined")return;
 
@@ -899,7 +903,8 @@ const lg=L.layerGroup().addTo(map),hg=L.layerGroup().addTo(map);let H=null;
 const ll=p=>[p.lat,p.lon];
 function drawPolys(){lg.clearLayers();st.forEach((s,i)=>{
  const on=i===sel,m=L.polygon(outline(s.lat,s.lon,s.az,s.len).map(ll),{pane:"stripPane",color:on?"#1e40af":"#2563eb",weight:0.2,fillColor:"#2563eb",fillOpacity:on?.4:.28}).bindTooltip(s.id,{sticky:true}).addTo(lg);
- m.on("click",e=>{L.DomEvent.stopPropagation(e);pick(i)})})}
+ m.on("click",e=>{L.DomEvent.stopPropagation(e);pick(i)});
+ const c=center(s);L.circleMarker([c.lat,c.lon],{pane:"stripPane",radius:on?4:3,color:"#fff",weight:1,fillColor:"#f97316",fillOpacity:1,interactive:false}).addTo(lg)})}
 const mk=(c,t)=>L.marker([0,0],{draggable:true,title:t,icon:L.divIcon({className:"",iconSize:[18,18],iconAnchor:[9,9],html:`<div style="width:16px;height:16px;border-radius:50%;background:${c};border:2px solid #fff;box-shadow:0 0 4px #0009"></div>`})});
 function moveH(skip){if(!H||sel<0)return;const s=st[sel],g=geom(s.lat,s.lon,s.az,s.len),m=vDirect(s.lat,s.lon,s.az,s.len*500);
  if(skip!==H.g)H.g.setLatLng(ll(g.S));if(skip!==H.o)H.o.setLatLng([m.lat,m.lon]);if(skip!==H.r)H.r.setLatLng(ll(g.E))}
@@ -932,7 +937,7 @@ P.innerHTML=`<div class="bd">ความกว้างแถบ: <b>${STRIP_WI
 <div class="r"><button id="spOK">✔ ตกลง (ล็อกแนว)</button><button id="spPlace">📍 คลิกวาง/ย้าย</button></div><div id="spSt" style="font-size:12px"></div>
 <pre id="spInfo">คลิกบนแผนที่เพื่อวางแถบ</pre>
 <div class="r"><label class="b" style="display:inline-block">นำเข้า XML<input type="file" id="spFile" accept=".xml" multiple hidden></label><button id="spX1">XML</button><button id="spXA">XML ทุกแถบ</button><button id="spGJ">GeoJSON</button><button id="spKML">KML</button><button id="spWKT">WKT</button></div>
-<div style="font-size:11px;color:var(--mut)">🟢 ย้ายจากจุดเริ่ม · 🟠 ย้ายจากกึ่งกลาง · 🔴 ปรับความยาวเท่านั้น (azimuth คงเดิม)</div>`;
+<div style="font-size:11px;color:var(--mut)">🟢 ย้ายจากจุดเริ่ม · 🟠 จุดกึ่งกลางแนว (ลากย้ายได้) · 🔴 ปรับความยาวเท่านั้น (azimuth คงเดิม)</div>`;
 $("sw").appendChild(P);
 const _panel=window.panel;
 window.panel=function(p){const on=p==="strip";active=on;P.hidden=!on;btn.classList.toggle("on",on);
@@ -943,7 +948,7 @@ function fields(){const pl=placing&&active;map.getContainer().style.cursor=pl?"c
  setV("spId",s.id);setV("spLat",s.lat.toFixed(6));setV("spLon",s.lon.toFixed(6));setV("spLen",+s.len.toFixed(3));setV("spAz",+s.az.toFixed(3));
  $("spAuto").checked=s.auto;$("spDir").value=s.desc?"d":"a";
  const g=geom(s.lat,s.lon,s.az,s.len),t=s.az%180,tilt=t>90?t-180:t;
- let tx=`Az เริ่ม ${s.az.toFixed(3)}° · Az ท้าย ${g.azE.toFixed(3)}°\nเอียงจากแนว N–S ${tilt.toFixed(2)}°\nขนาด ${s.len.toFixed(3)} × ${STRIP_WIDTH_KM} กม.\n`+["A","B","C","D"].map(k=>k+" "+fmt(g[k])).join("\n");
+ const cc=center(s);let tx=`Az เริ่ม ${s.az.toFixed(3)}° · Az ท้าย ${g.azE.toFixed(3)}°\nเอียงจากแนว N–S ${tilt.toFixed(2)}°\nขนาด ${s.len.toFixed(3)} × ${STRIP_WIDTH_KM} กม.\nจุดกึ่งกลางแนว ${fmt(cc)}\nความยาวแนว ${s.len.toFixed(3)} กม.\n`+["A","B","C","D"].map(k=>k+" "+fmt(g[k])).join("\n");
  if(s.orig)tx+="\nต่างจากต้นฉบับ (ม.): "+["A","B","C","D"].map((k,j)=>k+" "+dist(g[k],s.orig[j]).toFixed(1)).join(" · ");
  $("spInfo").textContent=tx}
 const cur=()=>st[sel];
