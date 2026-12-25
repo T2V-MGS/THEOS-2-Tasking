@@ -386,8 +386,12 @@ function show(key){pending=false;go(2);street();selKey=key;const[i,j]=key.split(
 function showAll(){pending=false;go(2);street();selKey=null;draw(null,null);const n=data.filter(r=>vis(r)&&searchMatch(r)).length;$("mt").textContent="แสดง "+n+" คำสั่ง"+($("mf").value?" · สถานะ "+$("mf").value:" · ทุกสถานะ")+" บน Google Street";render()}
 function mapFilter(){showAll()}
 const xmlCache={},statusCache={};
-function upsertXml(name,text,o){o=o||{};const row=P(text,name);const i=data.findIndex(r=>r.file===name||(row.id&&r.id===row.id));if(i>=0){const old=data[i].file;data[i]=row;if(old!==name&&old!==SAMPLE_NAME){delete xmlCache[old];TheosStore.del("irs_xml:"+old).catch(console.warn);if(o.sync&&window.syncSet)syncSet("xml",old,"__DELETED__")}}else data.push(row);if(o.local){xmlCache[name]=text;TheosStore.set("irs_xml:"+name,text).catch(e=>{console.error(e);if(!o.quiet)alert("ไม่สามารถบันทึกไฟล์ลงพื้นที่จัดเก็บของเบราว์เซอร์ได้ กรุณาตรวจสอบพื้นที่ว่างหรือส่งข้อมูลขึ้นเซิร์ฟเวอร์")})}if(o.fresh){const r=data.find(x=>x.file===name);if(r){r.status=r.xs;r.items.forEach(x=>x.status=x.xs);saveEd(r)}}if(o.sync&&window.syncSet)syncSet("xml",name,text)}
-async function load(files){for(const f of [...files]){try{const t=await f.text();upsertXml(f.name,t,{local:true,sync:true,fresh:true});$("q").value="";render();applyDef();render();show(data.findIndex(r=>r.file===f.name)+":m")}catch(e){alert(f.name+": "+e.message)}}}
+function upsertXml(name,text,o){o=o||{};const row=P(text,name);const i=data.findIndex(r=>r.file===name||(row.id&&r.id===row.id));
+ if(i>=0&&o.fresh){const old=data[i],open=v=>/^(ACTIVATED|CREATED)$/i.test(v||"");
+  if(open(old.status)&&row.xs)old.status=row.xs;
+  old.items.forEach(x=>{const n=row.items.find(y=>y.oi===x.oi);if(n&&n.xs&&open(x.status))x.status=n.xs});
+  saveEd(old);return old}if(i>=0){const old=data[i].file;data[i]=row;if(old!==name&&old!==SAMPLE_NAME){delete xmlCache[old];TheosStore.del("irs_xml:"+old).catch(console.warn);if(o.sync&&window.syncSet)syncSet("xml",old,"__DELETED__")}}else data.push(row);if(o.local){xmlCache[name]=text;TheosStore.set("irs_xml:"+name,text).catch(e=>{console.error(e);if(!o.quiet)alert("ไม่สามารถบันทึกไฟล์ลงพื้นที่จัดเก็บของเบราว์เซอร์ได้ กรุณาตรวจสอบพื้นที่ว่างหรือส่งข้อมูลขึ้นเซิร์ฟเวอร์")})}if(o.fresh){const r=data.find(x=>x.file===name);if(r){r.status=r.xs;r.items.forEach(x=>x.status=x.xs);saveEd(r)}}if(o.sync&&window.syncSet)syncSet("xml",name,text);return data.find(x=>x.file===name)}
+async function load(files){for(const f of [...files]){try{const t=await f.text();const row=upsertXml(f.name,t,{local:true,sync:true,fresh:true});$("q").value="";render();applyDef();render();show(data.indexOf(row)+":m")}catch(e){alert(f.name+": "+e.message)}}}
 function delXml(i){const r=data[i];if(!r||r.file===SAMPLE_NAME)return;
  if(!confirm("ลบไฟล์ XML นี้ออกจากระบบ?\n\n"+r.file+"\n\n(ถ้าเปิดแชร์ไว้ เพื่อนทุกคนจะเห็นว่าไฟล์นี้ถูกลบด้วย)"))return;
  const name=r.file;data.splice(i,1);
@@ -418,7 +422,12 @@ const DIS=/น้ำท่วม|อุทกภัย|น้ำป่า|น้
 function setM(i,k,v){const r=data[i];r.meta=r.meta||{};r.meta[k]=v;
  if(k==="app")delete r.meta.appAuto;
  if(k==="proj"&&DIS.test(v)&&((!r.meta.app&&!rule(r))||r.meta.appAuto)){r.meta.app=DISAPP;r.meta.appAuto=1}
- saveEd(r);render();if(k==="inc"){window._nf=true;const[a,b]=selKey?selKey.split(":"):[null,null];draw(a,b);window._nf=false}}
+ saveEd(r);
+  if(k==="inc"||k==="cloud"){const el=document.activeElement,c=k==="inc"&&incColor(r);
+   document.querySelectorAll(`#tb tr[data-i="${i}"] .k12 input`).forEach(x=>x.style.border=c?"2px solid "+c:"");
+   if(k==="inc"){window._nf=true;const[a,b]=selKey?selKey.split(":"):[null,null];draw(a,b);window._nf=false}return}
+  if(k==="proj"&&!r.meta.appAuto)return;
+  render()}
 const OPTS={req:[["Reseller","🤝","#2563eb"],["General","👥","#0d9488"],["Defense","🛡️","#15803d"],["GISTDA","🛰️","#ea580c"],["MGS","🏢","#4f46e5"]],
 app:[["กฎหมาย, ประกอบสำนวน, พยานเอกสาร","⚖️","#7c3aed"],["การเกษตร, การใช้ที่ดิน","🌾","#65a30d"],["การทำแผนที่, เส้นทางคมนาคม, ผังเมือง","🗺️","#0891b2"],["การศึกษา, ประกอบการฝึกอบรม","🎓","#2563eb"],["ข้อมูลแผนที่ฐาน (Base map)","🧭","#475569"],["ความมั่นคงของชาติ","🛡️","#b91c1c"],["ทรัพยากรชายฝั่ง","🌊","#0ea5e9"],["ทรัพยากรน้ำ","💧","#0284c7"],["ธรณีวิทยา","🪨","#a16207"],["ประชาสัมพันธ์, ของที่ระลึก","📣","#db2777"],["ป่าไม้","🌲","#15803d"],["ภัยธรรมชาติและสิ่งแวดล้อม","🌪️","#ea580c"],["ส่วนบุคคล","👤","#6366f1"],["World Collection","🌍","#0f9d8a"],["Earth Gallery","🖼️","#d97706"],["CAL/VAL","🎯","#64748b"],["All Thailand","📍","#e11d48"]]};
 OPTS.lvl=[["Urgent","🚨","#dc2626","ด่วนที่สุด · ต้องดำเนินการทันที"],["Priority","⚡","#ea580c","สำคัญ · ลำดับก่อนงานทั่วไป"],["Standard","✅","#16a34a","ปกติ · ตามคิวงานมาตรฐาน"]];
@@ -736,7 +745,7 @@ async function call(url,opt){
 }
 const short={net:"เชื่อมต่อไม่ได้",html:"สิทธิ์/URL ไม่ถูกต้อง",key:"รหัสลับไม่ตรง",srv:"เซิร์ฟเวอร์ผิดพลาด"};
 const fail=e=>setB("แชร์ร่วมกัน: "+(short[e.code]||"ผิดพลาด"),"var(--bad)",e.msg||String(e));
-let pend=[],waiters=[],timer=null,sending=false;
+let pend=[],waiters=[],timer=null,sending=false;const touched=new Map();
 async function flush(){
   if(sending){timer=setTimeout(flush,500);return}
   sending=true;
@@ -750,14 +759,15 @@ async function flush(){
       setB("แชร์ร่วมกัน: บันทึกแล้ว ("+list.length+" รายการ)","var(--ok)");
     }
   }catch(e){pend.unshift(...ops);fail(e)}
+  ops.forEach(o=>{if(o.kind==="status"&&!pend.some(p=>p.kind==="status"&&p.id===o.id))touched.set(o.id,Date.now())});
   sending=false;ws.forEach(r=>r());
 }
-window.syncSet=(kind,id,value)=>new Promise(res=>{pend.push({kind,id,value});waiters.push(res);clearTimeout(timer);timer=setTimeout(flush,400)});
+window.syncSet=(kind,id,value)=>new Promise(res=>{if(kind==="status")touched.set(id,Infinity);pend.push({kind,id,value});waiters.push(res);clearTimeout(timer);timer=setTimeout(flush,400)});
 if(RO)window.syncSet=null;
 let last="";
 const lj=k=>{try{return JSON.parse(localStorage.getItem(k)||"{}")}catch(_){return{}}};
-function apply(d){
-  const remoteStatus=d.status||{};for(const id in remoteStatus){if(pend.some(o=>o.kind==="status"&&o.id===id))continue;if(statusCache[id]&&JSON.stringify(statusCache[id])!==JSON.stringify(remoteStatus[id]))TheosStore.get("irs_status_conflict:"+id).then(old=>old?null:TheosStore.set("irs_status_conflict:"+id,statusCache[id])).catch(console.warn);statusCache[id]=remoteStatus[id];TheosStore.set("irs_status:"+id,remoteStatus[id]).catch(console.warn)}
+function apply(d,t0){
+  const remoteStatus=d.status||{};for(const id in remoteStatus){if((touched.get(id)||0)>=t0||pend.some(o=>o.kind==="status"&&o.id===id))continue;if(statusCache[id]&&JSON.stringify(statusCache[id])!==JSON.stringify(remoteStatus[id]))TheosStore.get("irs_status_conflict:"+id).then(old=>old?null:TheosStore.set("irs_status_conflict:"+id,statusCache[id])).catch(console.warn);statusCache[id]=remoteStatus[id];TheosStore.set("irs_status:"+id,remoteStatus[id]).catch(console.warn)}
   const lx=xmlCache;
   for(const n in d.xml||{}){
     if(d.xml[n]==="__DELETED__"){
@@ -788,11 +798,12 @@ async function pull(){
   if(busy)return;busy=true;
   try{
     if(window.theosDataReady)await window.theosDataReady;
-    const cursor=localStorage.getItem("theos2_server_cursor")||"";
+    if(pend.length&&!sending)await flush();
+    const t0=Date.now(),cursor=localStorage.getItem("theos2_server_cursor")||"";
     const d=await call(U+(U.includes("?")?"&":"?")+"key="+encodeURIComponent(K)+(cursor?"&since="+encodeURIComponent(cursor):"")+"&t="+Date.now());
     srvVer=d.ver||1;
     const h=JSON.stringify(d);
-    if(h!==last){last=h;apply(d)}
+    if(h!==last){last=h;apply(d,t0)}
     if(d.serverTime)localStorage.setItem("theos2_server_cursor",String(d.serverTime));
     if(d.full&&!RO)pushMissing(d);
     const liveX=Object.keys(d.xml||{}).filter(n=>d.xml[n]!=="__DELETED__");srv={xml:d.counts?d.counts.xml:liveX.length,geo:d.counts?d.counts.geo:Object.keys(d.geo||{}).filter(n=>d.geo[n]!=="__DELETED__").length,status:d.counts?d.counts.status:Object.keys(d.status||{}).length};
@@ -994,5 +1005,11 @@ $("spWKT").onclick=()=>st.length&&dl("strips.wkt",toWKT(st),"text/plain");
 fields();
 })(typeof window!=="undefined"?window:globalThis);
 
+</script>
+<script>
+(function(){
+const base=render;
+render=function(){const t=document.querySelector("#pg1 .tw"),x=scrollX,y=scrollY,l=t.scrollLeft,u=t.scrollTop;base();t.scrollLeft=l;t.scrollTop=u;if(!$("pg1").hidden)scrollTo(x,y)};
+})();
 </script>
 </body></html>
