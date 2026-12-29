@@ -144,6 +144,14 @@ details summary{color:var(--gr2)}
 #orbpanel #odrop{border-color:var(--gr);border-radius:12px}
 #orbpanel #odrop.hv{border-color:var(--or);background:rgba(249,115,22,.08)}
 #map{border-radius:12px}
+#mapSearchBar{align-items:center;margin:0 0 10px;padding:9px;background:var(--bg);border:1px solid var(--bd);border-radius:12px}
+#mapSearchBar input{flex:1;min-width:240px}
+#mapSearchBar .btn{white-space:nowrap}
+.map-search-count{font-size:12px;color:var(--mu);white-space:nowrap}
+.map-search-count b{color:var(--navy);font-size:15px}
+.map-list-title{font-size:12px;font-weight:700;color:var(--navy);padding:3px 2px}
+@media(prefers-color-scheme:dark){.map-search-count b,.map-list-title{color:#fff}}
+@media(max-width:800px){#mapSearchBar input{min-width:100%;flex-basis:100%}#mapSearchBar .btn{flex:1}}
 .coord-box{background:rgba(255,255,255,.92);color:#111;padding:5px 10px;border-radius:6px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 1px 4px rgba(0,0,0,.3);pointer-events:none}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:rgba(15,61,110,.25);border-radius:9px}::-webkit-scrollbar-thumb:hover{background:var(--gr)}
 @media(max-width:800px){header{padding:10px 14px}.logo{height:40px}h1{font-size:17px}}
@@ -194,10 +202,19 @@ body.ro .del{display:none!important}
 <th class="k0" data-k="id">Request Name</th><th class="k11" data-k="submitDate">Submit (Date)</th><th class="k1" data-k="name">ProgR-Name</th><th class="k2" data-k="status">Status Order</th><th class="k10">Level</th><th class="k3">ผู้ขอใช้ข้อมูล</th><th class="k4">โครงการ</th><th class="k5">Application</th><th class="k12">Incidence Angle (°)</th><th class="k13">Cloud (%)</th>
 <th class="k6">Area Of Interest</th><th class="k7">programmingItem</th><th class="k8">AOI (km2)</th><th class="k9">Status (Strip)</th></tr></thead><tbody id="tb"></tbody></table></div></div>
 <div id="pg3" class="pg" hidden><div class="bar"><select id="df" onchange="dash()"></select></div><div class="cards" id="dcards" style="margin:12px 0"></div><div class="dg" id="dgrid"></div></div>
-<div id="pg2" class="pg" hidden><div id="mapw"><div id="mh"><span id="mt">แผนที่</span>
+<div id="pg2" class="pg" hidden><div id="mapw">
+<div id="mapSearchBar" class="bar">
+ <input id="mapq" type="search" placeholder="&#3588;&#3657;&#3609;&#3627;&#3634;&#3588;&#3635;&#3626;&#3633;&#3656;&#3591;: Request Name / ProgR-Name / Status / Project" oninput="mapSearchApply()" onkeydown="if(event.key==='Enter')mapSearchApply()">
+ <button class="btn p" type="button" onclick="mapSearchApply()">&#3588;&#3657;&#3609;&#3627;&#3634;</button>
+ <button class="btn" type="button" onclick="clearMapSearch()">&#3621;&#3657;&#3634;&#3591;</button>
+ <button class="btn" type="button" onclick="exportMapGJ()">Export GeoJSON (&#3612;&#3621;&#3585;&#3634;&#3619;&#3588;&#3657;&#3609;&#3627;&#3634;)</button>
+ <span class="map-search-count">&#3614;&#3610; <b id="mapResultCount">0</b> &#3588;&#3635;&#3626;&#3633;&#3656;&#3591;</span>
+</div>
+<div id="mh"><span id="mt">แผนที่</span>
 <span class="leg" id="leg"></span><span>สถานะ <select id="mf" class="ed" style="background:var(--ac)" onchange="mapFilter()"></select></span><button class="btn" onclick="showAll()">ดูทุกคำสั่ง</button></div>
 <div id="mg"><div id="sw">
  <div id="seg"><button class="btn on" id="sIR" onclick="panel('ir')">คำสั่ง IR</button><button class="btn" id="sOR" onclick="panel('orb')">🛰️ ปฏิทิน Orbit</button></div>
+ <div id="mapListTitle" class="map-list-title">&#3612;&#3621;&#3585;&#3634;&#3619;&#3588;&#3657;&#3609;&#3627;&#3634; (<span id="mapListCount">0</span>)</div>
  <div id="side"></div>
  <div id="orbpanel" hidden>
   <label class="lay"><input type="checkbox" id="ovOn" checked> แสดงแนว Orbit บนแผนที่</label>
@@ -314,6 +331,10 @@ function applyMapDef(){const l=stList(false),m=l.find(x=>/^activ/i.test(x))||"AC
 function searchMatch(r){const q=$("q").value.trim().toLocaleLowerCase();if(!q)return true;
  const fields=[r.id,r.submitDate,showSubmitDate(r.submitDate),r.name,r.status,...Object.values(r.meta||{}),...Object.values(rule(r)||{}),...r.items.map(x=>x.status)];
  return fields.some(v=>v!=null&&String(v).toLocaleLowerCase().includes(q));}
+function mapSearchMatch(r){const q=$("mapq").value.trim().toLocaleLowerCase();if(!q)return true;
+ const itemFields=r.items.flatMap((x,j)=>[x.status,"item "+(j+1),"programmingItem "+(j+1),String(x.oi+1),x.acq]);
+ const fields=[r.id,displayRequestName(r.id),r.file,r.submitDate,showSubmitDate(r.submitDate),r.name,displayProRName(r.name),r.status,...Object.values(r.meta||{}),...Object.values(rule(r)||{}),...itemFields];
+ return fields.some(v=>v!=null&&String(v).toLocaleLowerCase().includes(q));}
 function renderActivatedBreakdown(){
  const active=data.filter(r=>/^ACTIVATED$/i.test(String(r.status||"").trim()));
  const groups=new Map();
@@ -352,7 +373,9 @@ function render(){const sf=$("sf").value;
  const cs=[["Request ทั้งหมด",data.length],["ACTIVATED",rc(/^activ/i),"พื้นที่ "+ra(/^activ/i)],["COMPLETED_OK",rc(/^complet/i),"พื้นที่ "+ra(/^complet/i)],["CANCELLED",rc(/^cancel/i)],["programmingItem",all.length],["พื้นที่ AOI รวม (ตร.กม.)",n2(data.reduce((s,r)=>s+(r.aoi?r.aoi.km2:0),0))]];
  $("cards").innerHTML=cs.map(c=>`<div class="c"><b>${c[1]}</b><span>${c[0]}</span>${c[2]?`<em>${c[2]}</em>`:""}</div>`).join("");renderActivatedBreakdown();
  const mcur=$("mf").value;$("mf").innerHTML='<option value="">ทุกสถานะ</option>'+stList(false).map(x=>`<option ${eq(x,mcur)?"selected":""}>${x}</option>`).join("");
- $("side").innerHTML=data.map((r,i)=>!vis(r)||!searchMatch(r)?"":`<div class="si ${cur==i?"on":""}" onclick="show('${i}:m')"><b class="mono">${displayRequestName(r.id)}</b><div class="it"><span class="st" style="background:${sc(r.status)};color:${fg(r.status)}">${r.status||"-"}</span> <span>${r.items.length} แนว</span></div>${r.items.map((it,j)=>`<div class="it" onclick="event.stopPropagation();show('${i}:${j}')"><i style="background:${sc(it.status)}"></i>แนวที่ ${j} · ${it.status||"-"}</div>`).join("")}</div>`).join("")||'<div class="meta">ไม่มีคำสั่งในสถานะนี้</div>';
+ const mapRows=data.filter(r=>vis(r)&&mapSearchMatch(r));
+ $("mapResultCount").textContent=mapRows.length;$("mapListCount").textContent=mapRows.length;
+ $("side").innerHTML=data.map((r,i)=>!vis(r)||!mapSearchMatch(r)?"":`<div class="si ${cur==i?"on":""}" onclick="show('${i}:m')"><b class="mono">${displayRequestName(r.id)}</b><div class="it"><span class="st" style="background:${sc(r.status)};color:${fg(r.status)}">${r.status||"-"}</span> <span>${r.items.length} แนว</span></div>${r.items.map((it,j)=>`<div class="it" onclick="event.stopPropagation();show('${i}:${j}')"><i style="background:${sc(it.status)}"></i>แนวที่ ${j} · ${it.status||"-"}</div>`).join("")}</div>`).join("")||'<div class="meta">ไม่มีคำสั่งที่ตรงกับการค้นหา/ตัวกรอง</div>';
  const used=[...new Set(data.flatMap(r=>r.items.map(x=>x.status)).filter(Boolean))];
  $("leg").innerHTML='<span><i style="background:none;border:2px dashed #2563eb"></i>AOI หลัก</span>'+incLegend()+used.map(u=>`<span><i style="background:${sc(u)}"></i>${u}</span>`).join("");
  const sfc=$("sf").value;$("sf").innerHTML='<option value="">ทุก Status Order</option>'+stList(false).map(x=>`<option ${eq(x,sfc)?"selected":""}>${x}</option>`).join("");if(!$("pg3").hidden)dash();updX()}
@@ -375,16 +398,21 @@ const INCS=[[15,"#06b6d4"],[20,"#84cc16"],[30,"#facc15"],[40,"#f97316"],[45,"#dc
 const incColor=r=>{const v=(r.meta||{}).inc;if(v===undefined||v==="")return"";return (INCS.find(b=>+v<=b[0])||INCS[5])[1]};
 const incLegend=()=>'<span>มุม:</span>'+INCS.map((b,i)=>`<span><i style="background:${b[1]}"></i>${i===0?"≤15°":i===5?">45°":">"+INCS[i-1][0]+"–"+b[0]+"°"}</span>`).join("");
 function draw(si,sj){group.clearLayers();const all=[],sb=[];
- data.forEach((r,i)=>{if(!vis(r)||!searchMatch(r))return;const isR=String(i)===si,whole=isR&&sj==="m";
+ data.forEach((r,i)=>{if(!vis(r)||!mapSearchMatch(r))return;const isR=String(i)===si,whole=isR&&sj==="m";
   if(r.aoi){const m=L.polygon(r.aoi.pts,{color:incColor(r)||"#2563eb",weight:incColor(r)?(isR?5:3.5):(isR?3:1.5),dashArray:"6 4",fill:!!incColor(r),fillOpacity:.18,opacity:isR||incColor(r)?1:.55}).bindPopup(`<b>AOI หลัก</b><br>${r.id}<br>${n2(r.aoi.km2)} ตร.กม.${incColor(r)?"<br>Incidence Angle "+ea(r.meta.inc)+"°":""}`).addTo(group);all.push(m.getBounds());if(isR)sb.push(m.getBounds())}
   r.items.forEach((it,k)=>{if(!it.aoi)return;const hit=whole||(isR&&String(k)===sj),c=sc(it.status);
    const m=L.polygon(it.aoi.pts,{color:c,weight:hit?3:1.5,fillColor:c,fillOpacity:hit?.45:.22}).bindPopup(`<b>${r.id}</b><br>แนวที่ ${k} · <b style="color:${c}">${it.status||"-"}</b><br>${n2(it.aoi.km2)} ตร.กม.`).bindTooltip("แนวที่ "+k,{sticky:true}).addTo(group);
    m.on("click",()=>{selKey=i+":"+k;render()});all.push(m.getBounds());if(hit&&isR)sb.push(m.getBounds())})});
  const b=(sb.length?sb:all).reduce((a,x)=>a.extend(x),L.latLngBounds([]));if(b.isValid()&&sb.length&&!window._nf)map.fitBounds(b,{padding:[30,30],maxZoom:17})}
-function show(key){pending=false;go(2);street();selKey=key;const[i,j]=key.split(":"),r=data[i];if(!vis(r)){$("mf").value=r.status||""}draw(i,j);
+function show(key){pending=false;go(2);street();selKey=key;const[i,j]=key.split(":"),r=data[i];if(r&&!mapSearchMatch(r))$("mapq").value="";if(!vis(r))$("mf").value=r.status||"";draw(i,j);
  $("mt").textContent="แสดง: "+r.id+(j==="m"?" (ทุกแนว)":" — แนวที่ "+(+j))+" · ทุกคำสั่งแสดงอยู่บนแผนที่เดียวกัน";render()}
-function showAll(){pending=false;go(2);street();selKey=null;draw(null,null);const n=data.filter(r=>vis(r)&&searchMatch(r)).length;$("mt").textContent="แสดง "+n+" คำสั่ง"+($("mf").value?" · สถานะ "+$("mf").value:" · ทุกสถานะ")+" บน Google Street";render()}
-function mapFilter(){showAll()}
+function mapHeading(){const q=$("mapq").value.trim(),n=data.filter(r=>vis(r)&&mapSearchMatch(r)).length;
+ $("mt").textContent=(q?"ผลการค้นหา: "+q+" · ":"แสดง ")+n+" คำสั่ง"+($("mf").value?" · สถานะ "+$("mf").value:" · ทุกสถานะ")+" บนแผนที่";
+ $("mapResultCount").textContent=n;$("mapListCount").textContent=n;}
+function showAll(){$("mapq").value="";pending=false;go(2);street();selKey=null;draw(null,null);mapHeading();render()}
+function mapSearchApply(){selKey=null;draw(null,null);render();mapHeading()}
+function clearMapSearch(){$("mapq").value="";mapSearchApply()}
+function mapFilter(){pending=false;go(2);selKey=null;draw(null,null);mapHeading();render()}
 const xmlCache={},statusCache={};
 function upsertXml(name,text,o){o=o||{};const row=P(text,name);const i=data.findIndex(r=>r.file===name||(row.id&&r.id===row.id));
  if(i>=0&&o.fresh){const old=data[i],open=v=>/^(ACTIVATED|CREATED)$/i.test(v||"");
@@ -406,6 +434,16 @@ function exportGJ(){const f=[],ring=g=>[g.pts.map(p=>[p[1],p[0]])];
  expData().forEach(r=>{if(r.aoi)f.push({type:"Feature",properties:{requestIdentifier:r.id,progrName:r.name,progrStatus:r.status,level:"AOI"},geometry:{type:"Polygon",coordinates:ring(r.aoi)}});
  r.items.forEach((it,j)=>it.aoi&&f.push({type:"Feature",properties:{requestIdentifier:r.id,item:j,status:it.status,level:"programmingItem"},geometry:{type:"Polygon",coordinates:ring(it.aoi)}}))});
  dl((expAllScope||expSel.size)?"ir_status_selected.geojson":"ir_status.geojson",JSON.stringify({type:"FeatureCollection",features:f},null,1),"application/geo+json")}
+function exportMapGJ(){const rows=data.filter(r=>vis(r)&&mapSearchMatch(r)),features=[],ring=g=>[g.pts.map(p=>[p[1],p[0]])];
+ if(!rows.length){alert("ไม่พบคำสั่งตามคำค้นหาและตัวกรองสถานะ");return}
+ rows.forEach(r=>{
+  if(r.aoi)features.push({type:"Feature",properties:{requestIdentifier:r.id,displayRequestName:displayRequestName(r.id),submitDate:r.submitDate,progrName:r.name,progrStatus:r.status,sourceFile:r.file,level:"AOI"},geometry:{type:"Polygon",coordinates:ring(r.aoi)}});
+  r.items.forEach((it,j)=>{if(it.aoi)features.push({type:"Feature",properties:{requestIdentifier:r.id,programmingItemIndex:j+1,sourceItemIndex:it.oi,status:it.status,acquisitions:it.acq,sourceFile:r.file,level:"programmingItem"},geometry:{type:"Polygon",coordinates:ring(it.aoi)}})});
+ });
+ if(!features.length){alert("พบคำสั่ง "+rows.length+" รายการ แต่ไม่มีพิกัด AOI สำหรับส่งออก GeoJSON");return}
+ const q=$("mapq").value.trim(),slug=q.replace(/[^a-z0-9_-]+/gi,"_").replace(/^_+|_+$/g,"").slice(0,40);
+ dl(slug?"ir_status_search_"+slug+".geojson":"ir_status_map_results.geojson",JSON.stringify({type:"FeatureCollection",name:"THEOS-2 IR Status map search",features},null,2),"application/geo+json");
+}
 fi.onchange=e=>load(e.target.files);
 ["dragover","drop"].forEach(t=>document.body.addEventListener(t,e=>{if(e.target.closest&&e.target.closest("#odrop"))return;e.preventDefault();if(t==="drop"){const f=[...e.dataTransfer.files].filter(x=>/\.xml$/i.test(x.name));if(f.length)load(f)}}));
 $("tb").addEventListener("click",e=>{if(e.target.closest("a,button,details,select,textarea,input,label,td.k3,td.k4,td.k5,td.k10,td.k12,td.k13"))return;const tr=e.target.closest("tr[data-i]");if(tr)show(tr.dataset.i+":m")});
@@ -834,7 +872,7 @@ pull();setInterval(pull,30000);
 (function(G){
 "use strict";
 /* ---------- 1) GEODESY (Vincenty, WGS84) ---------- */
-const STRIP_WIDTH_KM=10.3, WA=6378137, WF=1/298.257223563, WB=WA*(1-WF), R=Math.PI/180;
+const STRIP_WIDTH_KM=10.3, MAX_STRIP_LENGTH_KM=250, DEFAULT_STRIP_LENGTH_KM=10, MIN_STRIP_LENGTH_KM=0.1, WA=6378137, WF=1/298.257223563, WB=WA*(1-WF), R=Math.PI/180;
 const normLon=x=>((x+540)%360+360)%360-180, mod360=x=>((x%360)+360)%360;
 function vDirect(lat,lon,az,s){
  const f=WF,a=WA,b=WB,al1=az*R,sa1=Math.sin(al1),ca1=Math.cos(al1);
@@ -864,8 +902,21 @@ function vInverse(lat1,lon1,lat2,lon2){
  return{s:b*A*(sg-d),az1:mod360(Math.atan2(c2*sl,c1*s2-s1*c2*cl)/R),az2:mod360(Math.atan2(c1*sl,-s1*c2+c1*s2*cl)/R)};
 }
 const dist=(p,q)=>vInverse(p.lat,p.lon,q.lat,q.lon).s;
-/* จุดกึ่งกลางแนวถ่าย (กึ่งกลางตามเส้น geodesic จากจุดเริ่มไปจุดท้าย) */
-const center=s=>{const m=vDirect(s.lat,s.lon,s.az,s.len*500);return{lat:m.lat,lon:m.lon}};
+const clampLen=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.max(MIN_STRIP_LENGTH_KM,Math.min(MAX_STRIP_LENGTH_KM,n)):DEFAULT_STRIP_LENGTH_KM};
+/* จุดกึ่งกลางและทิศทาง ณ จุดกึ่งกลางของแนวถ่าย */
+const centerInfo=s=>{const m=vDirect(s.lat,s.lon,s.az,s.len*500);return{lat:m.lat,lon:m.lon,az:m.az2}};
+const center=s=>{const m=centerInfo(s);return{lat:m.lat,lon:m.lon}};
+/* สร้างแนวโดยยึดจุดกึ่งกลางไว้ แล้วกระจายระยะออกสองด้านเท่ากัน */
+function setFromCenter(s,c,azCenter,lenKm){
+ const len=clampLen(lenKm),b=vDirect(c.lat,c.lon,mod360(azCenter+180),len*500);
+ s.lat=b.lat;s.lon=b.lon;s.az=mod360(b.az2+180);s.len=len;s.desc=Math.cos(s.az*R)<0;
+ return s;
+}
+function setLengthCentered(s,lenKm){
+ const c=centerInfo(s);let azCenter=c.az;
+ if(s.auto){const a=autoAz(c.lat,s.desc,opt.incl);if(a!=null)azCenter=a}
+ return setFromCenter(s,c,azCenter,lenKm);
+}
 /* azimuth อัตโนมัติ (sun-synchronous) */
 function autoAz(lat,desc,incl){
  const v=7560,w=465.1*Math.cos(lat*R),s=Math.cos(incl*R)/Math.cos(lat*R);
@@ -897,21 +948,25 @@ const closed=s=>{const o=outline(s.lat,s.lon,s.az,s.len);return o.concat([o[0]])
 const props=s=>{const c=center(s);return{id:s.id,type:"strip",azimuth_deg:+s.az.toFixed(4),length_km:+s.len.toFixed(3),width_km:STRIP_WIDTH_KM,center_lat:+c.lat.toFixed(7),center_lon:+c.lon.toFixed(7)}};
 const ctrFeat=s=>{const c=center(s);return{type:"Feature",properties:{id:s.id,type:"strip_center",length_km:+s.len.toFixed(3),center_lat:+c.lat.toFixed(7),center_lon:+c.lon.toFixed(7)},geometry:{type:"Point",coordinates:[+c.lon.toFixed(7),+c.lat.toFixed(7)]}}};
 const toGeoJSON=l=>JSON.stringify({type:"FeatureCollection",features:l.flatMap(s=>[{type:"Feature",properties:props(s),geometry:{type:"Polygon",coordinates:[closed(s).map(p=>[+p.lon.toFixed(7),+p.lat.toFixed(7)])]}},ctrFeat(s)])},null,1);
-const toKML=l=>`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${l.map(s=>`<Placemark><name>${esc(s.id)}</name><description>az ${s.az.toFixed(3)} / ${s.len.toFixed(3)} km x ${STRIP_WIDTH_KM} km / center ${center(s).lat.toFixed(6)}, ${center(s).lon.toFixed(6)}</description><Polygon><outerBoundaryIs><LinearRing><coordinates>${closed(s).map(p=>p.lon.toFixed(7)+","+p.lat.toFixed(7)+",0").join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark><Placemark><name>${esc(s.id)}_center</name><description>center / length ${s.len.toFixed(3)} km</description><Point><coordinates>${center(s).lon.toFixed(7)},${center(s).lat.toFixed(7)},0</coordinates></Point></Placemark>`).join("")}</Document></kml>\n`;
-const toWKT=l=>l.map(s=>`POLYGON((${closed(s).map(p=>p.lon.toFixed(7)+" "+p.lat.toFixed(7)).join(", ")}))\nPOINT(${center(s).lon.toFixed(7)} ${center(s).lat.toFixed(7)})`).join("\n");
 /* ---------- API / node ---------- */
-const API={STRIP_WIDTH_KM,vDirect,vInverse,autoAz,center,geom,outline,toXML,toGeoJSON,toKML,toWKT,normLon};
+const API={STRIP_WIDTH_KM,MAX_STRIP_LENGTH_KM,DEFAULT_STRIP_LENGTH_KM,vDirect,vInverse,autoAz,center,centerInfo,setLengthCentered,geom,outline,toXML,toGeoJSON,normLon};
 G.StripAOI=API;if(typeof module!=="undefined")module.exports=API;
 if(typeof document==="undefined"||typeof L==="undefined"||typeof map==="undefined")return;
 
 /* ---------- 4) STATE ---------- */
-const st=[],opt={incl:98.09,mode:"start"};let sel=-1,active=false,placing=false;
+const st=[],opt={incl:98.09,mode:"center"};let sel=-1,active=false,placing=false;
+/* ยึดจุดสีส้มเป็นพิกัดอ้างอิงหลัก แล้วคำนวณปลายแนวใหม่จากจุดกึ่งกลาง */
+function moveCenterTo(s,lat,lon){
+ const c=centerInfo(s);let azCenter=c.az;
+ if(s.auto){const a=autoAz(lat,s.desc,opt.incl);if(a!=null)azCenter=a}
+ setFromCenter(s,{lat,lon:normLon(lon)},azCenter,s.len);
+}
 function norm(s){
- s.lat=Math.max(-89.9,Math.min(89.9,+s.lat||0));s.lon=normLon(+s.lon||0);s.len=+s.len>0?+s.len:250;
+ s.lat=Math.max(-89.9,Math.min(89.9,+s.lat||0));s.lon=normLon(+s.lon||0);s.len=clampLen(s.len);
  if(s.auto){const a=autoAz(s.lat,s.desc,opt.incl);a==null?s.auto=false:s.az=a}
  if(!isFinite(s.az))s.az=s.desc?192:12;s.az=mod360(s.az);
  s.desc=Math.cos(s.az*R)<0;return s}
-function add(o){const s=norm(Object.assign({id:"STRIP_"+(st.length+1),lat:13.75,lon:100.5,az:NaN,len:250,desc:true,auto:true,orig:null},o));st.push(s);sel=st.length-1;return s}
+function add(o){const s=norm(Object.assign({id:"STRIP_"+(st.length+1),lat:13.75,lon:100.5,az:NaN,len:DEFAULT_STRIP_LENGTH_KM,desc:true,auto:true,orig:null},o));st.push(s);sel=st.length-1;return s}
 /* ---------- 5) MAP ---------- */
 map.createPane("stripPane");map.getPane("stripPane").style.zIndex=450;
 const lg=L.layerGroup().addTo(map),hg=L.layerGroup().addTo(map);let H=null;
@@ -927,56 +982,59 @@ function mkHandles(){hg.clearLayers();H=null;if(sel<0)return;
  H={g:mk("#16a34a","ย้าย (จุดเริ่ม)"),o:mk("#f97316","ย้าย (กึ่งกลาง)"),r:mk("#dc2626","ปรับความยาว (ไม่เปลี่ยน azimuth)")};
  const upd=(skip)=>{drawPolys();moveH(skip);fields()};
  H.g.on("drag",e=>{const s=st[sel],p=e.target.getLatLng();s.lat=p.lat;s.lon=p.lng;norm(s);upd(H.g)});
- H.o.on("drag",e=>{const s=st[sel],p=e.target.getLatLng(),m=vDirect(s.lat,s.lon,s.az,s.len*500);s.lat+=p.lat-m.lat;s.lon+=p.lng-m.lon;norm(s);upd(H.o)});
- H.r.on("drag",e=>{const s=st[sel],p=e.target.getLatLng(),v=vInverse(s.lat,s.lon,p.lat,p.lng); /* ปรับความยาวเท่านั้น: ฉายจุดที่ลากลงบนแนว azimuth เดิม */
-  const along=v.s*Math.cos((v.az1-s.az)*R);s.len=Math.max(0.1,along/1000);norm(s);upd(H.r)});
+ H.o.on("drag",e=>{const s=st[sel],p=e.target.getLatLng();moveCenterTo(s,p.lat,p.lng);upd(H.o)});
+ H.r.on("drag",e=>{const s=st[sel],c=centerInfo(s),p=e.target.getLatLng(),v=vInverse(c.lat,c.lon,p.lat,p.lng);
+  /* ปรับความยาวแบบสมมาตรรอบจุดกึ่งกลางเดิม */
+  const along=v.s*Math.cos((v.az1-c.az)*R);setLengthCentered(s,Math.max(MIN_STRIP_LENGTH_KM,Math.min(MAX_STRIP_LENGTH_KM,along*2/1000)));upd(H.r)});
  Object.values(H).forEach(h=>{h.on("dragend",()=>{moveH();fields()});h.addTo(hg)});moveH()}
 function redraw(){drawPolys();mkHandles();fields()}
 function pick(i){sel=i;redraw()}
 map.on("click",e=>{if(!active||!placing)return;const p=e.latlng.wrap();let s=st[sel];if(!s)s=add({});
- s.auto=s.auto;s.lat=p.lat;s.lon=p.lng;norm(s);
- if(opt.mode==="center"){const b=vDirect(p.lat,p.lng,s.az+180,s.len*500);s.lat=b.lat;s.lon=b.lon;norm(s)}
-placing=false; /* วางครั้งเดียวแล้วล็อกอัตโนมัติ */
+ if(opt.mode==="center")moveCenterTo(s,p.lat,p.lng);
+ else{s.lat=p.lat;s.lon=p.lng;norm(s)}
+ placing=false; /* วางครั้งเดียวแล้วล็อกอัตโนมัติ */
  redraw()});
 /* ---------- 6) UI ---------- */
 const $=id=>document.getElementById(id),fmt=(p)=>p.lat.toFixed(6)+", "+p.lon.toFixed(6);
 const css=document.createElement("style");css.textContent=`#strippanel{font-size:13px;display:grid;gap:8px;align-content:start}#strippanel .r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#strippanel .g{display:grid;grid-template-columns:1fr 1fr;gap:6px}#strippanel label{display:grid;gap:2px;font-size:12px;color:var(--mut,#667085)}#strippanel label.i{display:flex;align-items:center;gap:4px}#strippanel input:not([type=checkbox]):not([type=radio]),#strippanel select{font:inherit;padding:4px 6px;border:1px solid var(--bd);border-radius:6px;background:var(--panel,var(--card));color:var(--tx);min-width:0}#strippanel button,#strippanel .b{font:inherit;font-size:12px;padding:4px 9px;border:1px solid var(--bd);border-radius:7px;background:var(--panel,var(--card));color:var(--tx);cursor:pointer}#strippanel button:hover{border-color:var(--ac)}#strippanel .bd{background:#2563eb22;border:1px solid #2563eb;border-radius:8px;padding:5px 9px}#strippanel pre{margin:0;font-size:11px;white-space:pre-wrap;background:var(--bg,#0001);padding:6px;border-radius:6px}`;document.head.appendChild(css);
 const btn=document.createElement("button");btn.className="btn";btn.id="sST";btn.textContent="✏️ สร้างแนวถ่าย";btn.onclick=()=>panel("strip");$("seg").appendChild(btn);
 const P=document.createElement("div");P.id="strippanel";P.hidden=true;
-P.innerHTML=`<div class="bd">ความกว้างแถบ: <b>${STRIP_WIDTH_KM} km (fixed)</b></div>
+P.innerHTML=`<div class="bd">ความกว้างแถบ: <b>${STRIP_WIDTH_KM} km (fixed)</b><br>คลิกแผนที่เป็นจุดกึ่งกลาง · เริ่มต้น 5 กม. ต่อด้าน · ปรับความยาวรวมได้สูงสุด ${MAX_STRIP_LENGTH_KM} กม.</div>
 <div class="r"><select id="spSel" style="flex:1"></select><button id="spNew">+ ใหม่</button><button id="spDup">สำเนา</button><button id="spDel">ลบ</button></div>
 <label>requestIdentifier<input id="spId"></label>
-<div class="r">คลิกแผนที่ =<label class="i"><input type="radio" name="spM" value="start" checked>จุดเริ่ม</label><label class="i"><input type="radio" name="spM" value="center">กึ่งกลาง</label></div>
-<div class="g"><label>Lat (จุดเริ่ม)<input id="spLat" type="number" step="any"></label><label>Lon (จุดเริ่ม)<input id="spLon" type="number" step="any"></label><label>ความยาว (กม.)<input id="spLen" type="number" step="any" min="0"></label><label>Azimuth (°)<input id="spAz" type="number" step="any"></label></div>
+<div class="r">คลิกแผนที่ =<label class="i"><input type="radio" name="spM" value="start">จุดเริ่ม</label><label class="i"><input type="radio" name="spM" value="center" checked>จุดกึ่งกลาง (ค่าเริ่มต้น)</label></div>
+<div class="g"><label>Lat (จุดกึ่งกลาง)<input id="spLat" type="number" step="any"></label><label>Lon (จุดกึ่งกลาง)<input id="spLon" type="number" step="any"></label><label>ความยาวรวม (กม.)<input id="spLen" type="number" step="0.1" min="0.1" max="250"></label><label>Azimuth (°)<input id="spAz" type="number" step="any"></label></div>
 <div class="r"><label class="i"><input type="checkbox" id="spAuto">Azimuth อัตโนมัติ</label><select id="spDir"><option value="d">descending</option><option value="a">ascending</option></select><label class="i">i°<input id="spInc" type="number" step="any" style="width:72px"></label></div>
 <div class="r"><button id="spOK">✔ ตกลง (ล็อกแนว)</button><button id="spPlace">📍 คลิกวาง/ย้าย</button></div><div id="spSt" style="font-size:12px"></div>
 <pre id="spInfo">คลิกบนแผนที่เพื่อวางแถบ</pre>
-<div class="r"><label class="b" style="display:inline-block">นำเข้า XML<input type="file" id="spFile" accept=".xml" multiple hidden></label><button id="spX1">XML</button><button id="spXA">XML ทุกแถบ</button><button id="spGJ">GeoJSON</button><button id="spKML">KML</button><button id="spWKT">WKT</button></div>
+<div class="r"><button id="spX1">XML</button><button id="spGJ">GeoJSON</button></div>
 <div style="font-size:11px;color:var(--mut)">🟢 ย้ายจากจุดเริ่ม · 🟠 จุดกึ่งกลางแนว (ลากย้ายได้) · 🔴 ปรับความยาวเท่านั้น (azimuth คงเดิม)</div>`;
 $("sw").appendChild(P);
 const _panel=window.panel;
 window.panel=function(p){const on=p==="strip";active=on;P.hidden=!on;btn.classList.toggle("on",on);
+ $("mapSearchBar").hidden=on||p==="orb";$("mapListTitle").hidden=on||p==="orb";
  if(on){if(!st.length)placing=true;$("side").hidden=true;$("orbpanel").hidden=true;$("sIR").classList.remove("on");$("sOR").classList.remove("on");window._orbTab=false;if(sel>=0)redraw()}else{_panel(p);map.getContainer().style.cursor=""}};
 const setV=(id,v)=>{const e=$(id);if(document.activeElement!==e)e.value=v};
 function fields(){const pl=placing&&active;map.getContainer().style.cursor=pl?"crosshair":"";if($("spSt"))$("spSt").textContent=pl?"🟢 โหมดวาง: คลิกแผนที่ 1 ครั้งเพื่อวางตำแหน่ง (แล้วล็อกอัตโนมัติ)":"🔒 ล็อกแล้ว: คลิกแผนที่ไม่มีผล (ลาก handle หรือกรอกค่าได้)";const o=$("spSel");o.innerHTML=st.map((s,i)=>`<option value="${i}" ${i===sel?"selected":""}>${esc(s.id)}</option>`).join("")||"<option>— ยังไม่มีแถบ —</option>";
  $("spInc").value=opt.incl;const s=st[sel];if(!s){$("spInfo").textContent="คลิกบนแผนที่เพื่อวางแถบ";return}
- setV("spId",s.id);setV("spLat",s.lat.toFixed(6));setV("spLon",s.lon.toFixed(6));setV("spLen",+s.len.toFixed(3));setV("spAz",+s.az.toFixed(3));
+ setV("spId",s.id);const cc=center(s);setV("spLat",cc.lat.toFixed(6));setV("spLon",cc.lon.toFixed(6));setV("spLen",+s.len.toFixed(3));setV("spAz",+s.az.toFixed(3));
  $("spAuto").checked=s.auto;$("spDir").value=s.desc?"d":"a";
  const g=geom(s.lat,s.lon,s.az,s.len),t=s.az%180,tilt=t>90?t-180:t;
- const cc=center(s);let tx=`Az เริ่ม ${s.az.toFixed(3)}° · Az ท้าย ${g.azE.toFixed(3)}°\nเอียงจากแนว N–S ${tilt.toFixed(2)}°\nขนาด ${s.len.toFixed(3)} × ${STRIP_WIDTH_KM} กม.\nจุดกึ่งกลางแนว ${fmt(cc)}\nความยาวแนว ${s.len.toFixed(3)} กม.\n`+["A","B","C","D"].map(k=>k+" "+fmt(g[k])).join("\n");
+ let tx=`Az เริ่ม ${s.az.toFixed(3)}° · Az ท้าย ${g.azE.toFixed(3)}°\nเอียงจากแนว N–S ${tilt.toFixed(2)}°\nขนาด ${s.len.toFixed(3)} × ${STRIP_WIDTH_KM} กม.\nจุดกึ่งกลางแนว ${fmt(cc)}\nความยาวรวม ${s.len.toFixed(3)} กม. (สูงสุด ${MAX_STRIP_LENGTH_KM} กม.)\n`+["A","B","C","D"].map(k=>k+" "+fmt(g[k])).join("\n");
  if(s.orig)tx+="\nต่างจากต้นฉบับ (ม.): "+["A","B","C","D"].map((k,j)=>k+" "+dist(g[k],s.orig[j]).toFixed(1)).join(" · ");
  $("spInfo").textContent=tx}
 const cur=()=>st[sel];
 function edit(fn){const s=cur();if(!s)return;fn(s);norm(s);redraw()}
 $("spSel").onchange=e=>pick(+e.target.value);
-$("spNew").onclick=()=>{const c=map.getCenter();placing=true;add({lat:c.lat,lon:c.lng});redraw()};
+$("spNew").onclick=()=>{const c=map.getCenter(),s=add({lat:c.lat,lon:c.lng});moveCenterTo(s,c.lat,c.lng);placing=true;redraw()};
 $("spOK").onclick=()=>{placing=false;fields()};
 $("spPlace").onclick=()=>{placing=true;fields()};
 $("spDup").onclick=()=>{const s=cur();if(!s)return;const q=vDirect(s.lat,s.lon,s.az+90,STRIP_WIDTH_KM*1000);add({id:s.id+"_copy",lat:q.lat,lon:q.lon,az:s.az,len:s.len,desc:s.desc,auto:s.auto});placing=false;redraw()};
 $("spDel").onclick=()=>{if(sel<0)return;st.splice(sel,1);sel=Math.min(sel,st.length-1);redraw()};
 $("spId").oninput=e=>{const s=cur();if(s){s.id=e.target.value;drawPolys()}};
-$("spLat").onchange=e=>edit(s=>s.lat=+e.target.value);$("spLon").onchange=e=>edit(s=>s.lon=+e.target.value);
-$("spLen").onchange=e=>edit(s=>{const v=+e.target.value;if(v>0)s.len=v});
+function applyCenterFields(){const s=cur();if(!s)return;const lat=Number($("spLat").value),lon=Number($("spLon").value);if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -89.9||lat > 89.9){fields();return}moveCenterTo(s,lat,lon);redraw()}
+$("spLat").onchange=applyCenterFields;$("spLon").onchange=applyCenterFields;
+$("spLen").onchange=e=>{const s=cur(),v=Number(e.target.value);if(!s)return;if(!Number.isFinite(v)||v<=0){fields();return}setLengthCentered(s,v);redraw()};
 $("spAz").onchange=e=>edit(s=>{s.az=+e.target.value;s.auto=false});
 $("spAuto").onchange=e=>edit(s=>s.auto=e.target.checked);
 $("spDir").onchange=e=>edit(s=>{s.desc=e.target.value==="d";if(!s.auto)s.az=s.desc?(Math.cos(s.az*R)<0?s.az:180-s.az):(Math.cos(s.az*R)>=0?s.az:180-s.az)});
@@ -984,24 +1042,8 @@ $("spInc").onchange=e=>{opt.incl=+e.target.value||98.09;edit(()=>{})};
 document.querySelectorAll('input[name=spM]').forEach(r=>r.onchange=e=>opt.mode=e.target.value);
 /* import */
 const dl=(n,t,ty)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:ty}));a.download=n;a.click()};
-function parseXML(name,text){const d=new DOMParser().parseFromString(text,"application/xml");if(d.querySelector("parsererror"))throw new Error(name+": XML ไม่ถูกต้อง");
- const id=(d.getElementsByTagNameNS("*","requestIdentifier")[0]||{}).textContent||name.replace(/\.xml$/i,"");
- const rp=n=>[...n.getElementsByTagNameNS("*","pos")].map(e=>{const v=e.textContent.trim().split(/\s+/).map(Number);return{lat:v[0]/R,lon:v[1]/R}});
- const items=[...d.getElementsByTagNameNS("*","programmingItem")].map(n=>rp(n)).filter(a=>a.length>=7);
- const mid=(p,q)=>{const v=vInverse(p.lat,p.lon,q.lat,q.lon),m=vDirect(p.lat,p.lon,v.az1,v.s/2);return{lat:m.lat,lon:m.lon}};
- const out=[];
- if(items.length)items.forEach((p,k)=>out.push({id:id+(items.length>1?"_"+(k+1):""),S:p[1],E:p[4],orig:[p[0],p[2],p[3],p[5]]}));
- else{const p=rp(d.documentElement);if(p.length<4)throw new Error(name+": ไม่พบพิกัด");out.push({id,S:mid(p[0],p[1]),E:mid(p[3],p[2]),orig:[p[0],p[1],p[2],p[3]]})}
- return out}
-$("spFile").onchange=async e=>{for(const f of e.target.files){try{
- parseXML(f.name,await f.text()).forEach(o=>{const v=vInverse(o.S.lat,o.S.lon,o.E.lat,o.E.lon); /* ไม่อ่านความกว้างจากไฟล์ — ใช้ 10.3 เสมอ */
-  add({id:o.id,lat:o.S.lat,lon:o.S.lon,az:v.az1,len:v.s/1000,auto:false,orig:o.orig})})}catch(err){alert(err.message)}}
- e.target.value="";placing=false;redraw();if(cur()){const b=L.latLngBounds(outline(cur().lat,cur().lon,cur().az,cur().len).map(ll));map.fitBounds(b,{padding:[30,30]})}};
 $("spX1").onclick=()=>{const s=cur();if(s)dl("IR_STATUS_"+s.id+".xml",toXML(s),"application/xml")};
-$("spXA").onclick=()=>st.forEach((s,i)=>setTimeout(()=>dl("IR_STATUS_"+s.id+".xml",toXML(s),"application/xml"),i*350));
 $("spGJ").onclick=()=>st.length&&dl("strips.geojson",toGeoJSON(st),"application/geo+json");
-$("spKML").onclick=()=>st.length&&dl("strips.kml",toKML(st),"application/vnd.google-earth.kml+xml");
-$("spWKT").onclick=()=>st.length&&dl("strips.wkt",toWKT(st),"text/plain");
 fields();
 })(typeof window!=="undefined"?window:globalThis);
 
